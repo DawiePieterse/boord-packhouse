@@ -88,10 +88,16 @@ def note_label(n) -> str:
 def pallet_code(code: str) -> str:
     """A pallet label's code as it is kept: a GS1 SSCC is just its 18 digits,
     without the ]C1 some scanners put in front (the GS1-128 symbology
-    identifier), the (00) or the bare 00. Any other code is kept as typed."""
+    identifier), the (00) or the bare 00. A Capered pallet ID label (the Code
+    39 ones LW's pallets carry) is the 8-digit pallet number printed on it
+    (46445011): its 11-digit barcode starts with a copy number that differs on
+    every label of the same pallet (46, 47, 48 ...) and ends with a check digit
+    (the 0 printed apart), so kept whole, the pallet's labels read as different
+    pallets and the forms show a number the label doesn't. Any other code is
+    kept as typed."""
     c = re.sub(r"^\][A-Za-z]\d", "", code.strip()).replace("\x1d", "")
-    m = re.fullmatch(r"\(?00\)?(\d{18})", c)
-    return m.group(1) if m else c
+    m = re.fullmatch(r"\(?00\)?(\d{18})|\d{2}(\d{8})\d", c)
+    return (m.group(1) or m.group(2)) if m else c
 
 
 # A pack that only ever holds one size: a Rhino carton is always XL.
