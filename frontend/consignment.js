@@ -435,11 +435,14 @@ function stopPalletScan() {
 
 // A pallet label's code as it is kept (export_forms.pallet_code on the server):
 // a GS1 SSCC is just its 18 digits, without the ]C1 some scanners put in front,
-// the (00) or the bare 00. Any other code is kept as typed.
+// the (00) or the bare 00; a Capered pallet ID label (Code 39, 11 digits: a
+// copy number that differs on each label of the same pallet, the printed
+// 8-digit pallet number, a check digit) is that printed number. Any other
+// code is kept as typed.
 function palletCode(text) {
   const c = String(text || "").trim().replace(/^\][A-Za-z]\d/, "").replace(/\x1d/g, "");
-  const m = c.match(/^\(?00\)?(\d{18})$/);
-  return m ? m[1] : c;
+  const m = c.match(/^(?:\(?00\)?(\d{18})|\d{2}(\d{8})\d)$/);
+  return m ? m[1] || m[2] : c;
 }
 
 // Another live pallet with this code, if any (the server checks it too).
