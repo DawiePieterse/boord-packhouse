@@ -89,15 +89,23 @@ def pallet_code(code: str) -> str:
     """A pallet label's code as it is kept: a GS1 SSCC is just its 18 digits,
     without the ]C1 some scanners put in front (the GS1-128 symbology
     identifier), the (00) or the bare 00. A Capered pallet ID label (the Code
-    39 ones LW's pallets carry) is the 8-digit pallet number printed on it
-    (46445011): its 11-digit barcode starts with a copy number that differs on
-    every label of the same pallet (46, 47, 48 ...) and ends with a check digit
-    (the 0 printed apart), so kept whole, the pallet's labels read as different
-    pallets and the forms show a number the label doesn't. Any other code is
+    39 ones LW's pallets carry) is its 9-digit pallet ID, the printed number
+    and the check digit printed apart beside it (46444362 4 -> 464443624),
+    as the exporter and PPECB write it: its 11-digit barcode starts with a
+    copy number that differs on every label of the same pallet (46, 47,
+    48 ...), so kept whole, the pallet's labels read as different pallets.
+    v0.78 dropped the check digit too; v0.80 keeps it. Any other code is
     kept as typed."""
     c = re.sub(r"^\][A-Za-z]\d", "", code.strip()).replace("\x1d", "")
-    m = re.fullmatch(r"\(?00\)?(\d{18})|\d{2}(\d{8})\d", c)
+    m = re.fullmatch(r"\(?00\)?(\d{18})|\d{2}(\d{9})", c)
     return (m.group(1) or m.group(2)) if m else c
+
+
+def same_pallet_codes(code: str) -> list:
+    """The kept codes that are this pallet's: itself, and for a Capered
+    pallet ID (9 digits) the 8 digits v0.78 kept, without the check digit, for
+    a pallet saved then and not yet scanned again."""
+    return [code, code[:8]] if re.fullmatch(r"\d{9}", code) else [code]
 
 
 # A pack that only ever holds one size: a Rhino carton is always XL.

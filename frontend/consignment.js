@@ -441,12 +441,16 @@ function stopPalletScan() {
 // code is kept as typed.
 function palletCode(text) {
   const c = String(text || "").trim().replace(/^\][A-Za-z]\d/, "").replace(/\x1d/g, "");
-  const m = c.match(/^(?:\(?00\)?(\d{18})|\d{2}(\d{8})\d)$/);
+  const m = c.match(/^(?:\(?00\)?(\d{18})|\d{2}(\d{9}))$/);
   return m ? m[1] || m[2] : c;
 }
 
 // Another live pallet with this code, if any (the server checks it too).
-const palletWithCode = (code, uuid) => Store.pallets().find((p) => palletCode(p.barcode) === code && p.uuid !== uuid);
+// A 9-digit Capered pallet ID also matches the 8 digits v0.78 kept without
+// its check digit (export_forms.same_pallet_codes), so a pallet saved then
+// still counts when its label is scanned again.
+const sameCode = (kept, code) => kept === code || (/^\d{9}$/.test(code) && kept === code.slice(0, 8));
+const palletWithCode = (code, uuid) => Store.pallets().find((p) => sameCode(palletCode(p.barcode), code) && p.uuid !== uuid);
 
 function onPalletCode(text) {
   if (!palletScanner) return; // the camera reports a code many times a second
