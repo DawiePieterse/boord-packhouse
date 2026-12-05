@@ -219,6 +219,15 @@ def test_eu_papers_are_the_same_without_the_phyto_pages(client, admin_client, pa
     assert wb.sheetnames == ["Consignment 1", "Inspection Sheet", "Inspection Sheet (2)"]
     c, ins = wb["Consignment 1"], wb["Inspection Sheet"]
     assert (c["K8"].value, ins["D15"].value) == ("EU", "EU")
+    # No ship yet: the labels print for a pen.
+    assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:", "DEPARTURE DATE:")
+    sync(client, note(pallets=("p1", "p2"), target_receiver_id=t["id"], target_receiver="Rotterdam Fresh\nRotterdam",
+                      vessel=" MSC Aurora ", departs_on="2026-12-12"))
+    wb = load_workbook(BytesIO(client.get("/api/deliverynote/n1/eu_forms.xlsx").content))
+    for ins in (wb["Inspection Sheet"], wb["Inspection Sheet (2)"]):
+        assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:  MSC Aurora", "DEPARTURE DATE:  2026/12/12")
+    assert notes(client)[0]["vessel"] == "MSC Aurora"
+    assert client.post("/api/deliverynote/sync", json={"notes": [note(pallets=("p1",), departs_on="12 Dec")]}).json()["rejected"]
     assert client.get("/api/deliverynote/n1/uk_forms.xlsx").status_code == 404
     # In use on a note: retire it, don't delete it.
     assert admin_client.delete(f"/api/settings/targetreceivers/{t['id']}").status_code == 409
@@ -226,9 +235,9 @@ def test_eu_papers_are_the_same_without_the_phyto_pages(client, admin_client, pa
 
 def test_a_local_note_has_no_target_receiver(client, pallets):
     sync_pallets(client, pallets=[pallet("p3", barcode="B3", market_id=5, market_name="Local")])
-    sync(client, note(pallets=("p3",), target_receiver_id=1, target_receiver="Someone"))
+    sync(client, note(pallets=("p3",), target_receiver_id=1, target_receiver="Someone", vessel="X", departs_on="2026-12-12"))
     [n] = notes(client)
-    assert (n["target_receiver_id"], n["target_receiver"]) == (None, "")
+    assert (n["target_receiver_id"], n["target_receiver"], n["vessel"], n["departs_on"]) == (None, "", "", "")
 
 
 def test_the_number_is_b_for_local_and_lw_for_export():

@@ -337,6 +337,13 @@ class DeliveryNote(SQLModel, table=True):
     cooled_to: str = ""         # Verkoel op, in °C
     loaded_on: str = ""         # Oplaaidatum
     offloaded_on: str = ""      # Aflaaidatum, optional
+    # An export note's ship, for PPECB's inspection findings sheet (its row 12,
+    # beside the consignment note number): the vessel's name and the day it
+    # sails, farm-local "YYYY-MM-DD". Both optional, since the exporter often
+    # names the vessel only later; blank prints the labels for a pen. Cleared
+    # on a local or juice note, which has no inspection sheet.
+    vessel: str = ""
+    departs_on: str = ""
     pallets: str = "[]"
     bins: str = "[]"            # or the juice bins and crates on it, copies like the pallets' ({uuid, container, count, bin_no, empty_kg, full_kg})
     made_by: str = ""           # Boord worker.id from the badge of who made it; never changes

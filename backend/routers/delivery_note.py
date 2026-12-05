@@ -50,6 +50,8 @@ class NoteIn(SQLModel):
     cooled_to: str = ""
     loaded_on: str = ""
     offloaded_on: str = ""
+    vessel: str = ""        # an export note's ship and the day it sails, for the inspection sheet
+    departs_on: str = ""
     pallets: list = []      # [{uuid, ...}]: only the uuid is read, the rest is the server's copy
     bins: list = []         # a juice load's bins instead, read the same way
     made_by: str = ""
@@ -109,7 +111,7 @@ def _note_problem(rec: NoteIn, session: Session, supplier_id: Optional[int], own
         return f"note {export_forms.note_label(twin)} is already used"
     if not rec.receiver.strip():
         return "a note needs its receiver"
-    if not _is_day(rec.loaded_on) or (rec.offloaded_on and not _is_day(rec.offloaded_on)):
+    if not _is_day(rec.loaded_on) or any(v and not _is_day(v) for v in (rec.offloaded_on, rec.departs_on)):
         return "bad date"
     if rec.pallets and rec.bins:
         return "a note holds pallets or juice bins, not both"
@@ -219,6 +221,8 @@ def sync(body: SyncIn, session: Session = Depends(get_packhouse_session)):
             export = bool(rec.pallets) and export_forms.market_group(session.get(Pallet, _uuids(rec)[0]).market_name) != "local"
             row.target_receiver_id = rec.target_receiver_id if export else None
             row.target_receiver = rec.target_receiver.strip() if export else ""
+            row.vessel = rec.vessel.strip() if export else ""
+            row.departs_on = rec.departs_on if export else ""
         session.add(row)
         if not rec.removed and not rec.bins and supplier_id == own:  # the farm's last B-/LW- number moves on past this one
             settings = session.get(DeliveryNoteSettings, 1)

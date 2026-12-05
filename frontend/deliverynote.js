@@ -146,10 +146,12 @@ function openNote(note, juice = false) {
         receiver_id: note.receiver_id, transporter_id: note.transporter_id,
         target_receiver_id: note.target_receiver_id == null ? null : note.target_receiver_id,
         seal_no: note.seal_no, cooled_to: note.cooled_to, loaded_on: note.loaded_on, offloaded_on: note.offloaded_on,
+        vessel: note.vessel || "", departs_on: note.departs_on || "",
         picked: [...note.pallets, ...(note.bins || [])].map((p) => p.uuid) }
     : { uuid: Boord.uuid(), note: null, supplier_id: currentSupplier().id, juice, no: nextNoteNo(juice), receiver_id: last.receiver_id == null ? null : last.receiver_id,
         transporter_id: last.transporter_id == null ? null : last.transporter_id, target_receiver_id: null, seal_no: "",
-        cooled_to: juice || opts.cooled_to == null ? "" : String(opts.cooled_to), loaded_on: dnToday(), offloaded_on: dayAfter(dnToday()), picked: [] };
+        cooled_to: juice || opts.cooled_to == null ? "" : String(opts.cooled_to), loaded_on: dnToday(), offloaded_on: dayAfter(dnToday()),
+        vessel: "", departs_on: "", picked: [] };
   renderDeliveryNote();
 }
 
@@ -240,6 +242,10 @@ function noteForm() {
       ${label("Receiver", select("receiver", receiverChoices(d), d.receiver_id, "Receiver...", (r) => (r.text || receiverText(r)).split("\n").join(" · ")))}
       ${isExport(locked) ? label(`Target receiver (${groupTitle(locked)})`,
           select("target_receiver", targetChoices(d, locked), d.target_receiver_id, "Target receiver...", (t) => (t.text || targetText(t)).split("\n").join(" · "))) : ""}
+      ${isExport(locked) ? `<div class="flex gap-2">
+        ${label("Vessel", input("vessel", `maxlength="60" placeholder="If known"`), "flex-1 min-w-0")}
+        ${label("Departure date", input("departs_on", `type="date"`), "flex-1 min-w-0")}
+      </div>` : ""}
       ${d.juice ? "" : `<div class="flex gap-2">
         <div class="flex-1 min-w-0"><span class="text-xs font-semibold text-slate-600">Seal no</span>
           <div class="flex gap-2">${input("seal_no", `placeholder="Scan or type" aria-label="Seal no"`)}
@@ -387,6 +393,8 @@ async function saveNote() {
                         target_receiver_id: target ? target.id : null, target_receiver: target ? target.text || targetText(target) : "",
                         seal_no: d.juice ? "" : d.seal_no.trim(), cooled_to: d.juice ? "" : d.cooled_to.trim(),
                         loaded_on: d.loaded_on, offloaded_on: d.offloaded_on, pallets, bins,
+                        // PPECB's inspection sheet prints them; only an export note has them.
+                        vessel: isExport(group) ? d.vessel.trim() : "", departs_on: isExport(group) ? d.departs_on : "",
                         changed_by: op.id || "", changed_by_name: op.name || "", removed: false, rev: Date.now() });
   // Back to the list, where the note now shows; tap it there to print or share it.
   leaveNote();
