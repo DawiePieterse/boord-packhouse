@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends
 from sqlmodel import Session, SQLModel, func, select
 
 from db import get_packhouse_session
-from export_forms import pallet_code
+from export_forms import pallet_code, same_pallet_codes
 from models import Consignment, Market, Pallet
 from routers.sulfur import _iso, _now, _utc_naive
 from timeutil import to_local
@@ -100,7 +100,7 @@ def _pallet_problem(rec: PalletIn, session: Session) -> Optional[str]:
         problem = _lines_problem(rec.lines)
         if problem:
             return problem
-        other = barcode and session.exec(select(Pallet).where(Pallet.barcode == barcode, Pallet.uuid != rec.uuid,
+        other = barcode and session.exec(select(Pallet).where(Pallet.barcode.in_(same_pallet_codes(barcode)), Pallet.uuid != rec.uuid,
                                                               Pallet.removed == False)).first()  # noqa: E712
         if other:
             return f"barcode already on pallet {other.pallet_year}-{other.pallet_no:04d}"

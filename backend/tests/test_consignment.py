@@ -178,13 +178,21 @@ def test_a_pallet_label_is_kept_as_its_bare_sscc(client):
 
 def test_a_capered_pallet_id_label_is_kept_as_its_printed_number(client):
     """The Code 39 labels on LW's pallets: 11 digits, a copy number that
-    differs on each label of the same pallet, the printed number, a check
-    digit (46445011 0): the printed number is kept."""
+    differs on each label of the same pallet, the printed number and its
+    check digit (46444362 4): the pallet ID, 464443624, is kept."""
     from export_forms import pallet_code
-    for scanned in ("46464450110", "47464450110", "48464450110", " 48464450110 "):
-        assert pallet_code(scanned) == "46445011", scanned
+    for scanned in ("46464443624", "47464443624", "48464443624", " 48464443624 "):
+        assert pallet_code(scanned) == "464443624", scanned
     assert pallet_code("4646445011") == "4646445011"  # not a Capered label: kept as typed
-    sync(client, [cons()], [pallet("p1", barcode="46464450110")])
-    assert state(client)["pallets"][0]["barcode"] == "46445011"
-    out = sync(client, pallets=[pallet("p2", barcode="47464450110")])  # the pallet's second label
+    sync(client, [cons()], [pallet("p1", barcode="46464443624")])
+    assert state(client)["pallets"][0]["barcode"] == "464443624"
+    out = sync(client, pallets=[pallet("p2", barcode="47464443624")])  # the pallet's second label
     assert out["synced"] == [] and "already on pallet" in out["rejected"][0]["error"]
+
+
+def test_a_pallet_saved_by_v078_without_its_check_digit_is_still_the_same_pallet(client):
+    sync(client, [cons()], [pallet("p1", barcode="46444361")])  # as v0.78 kept it
+    out = sync(client, pallets=[pallet("p2", barcode="48464443611")])
+    assert out["synced"] == [] and "already on pallet" in out["rejected"][0]["error"]
+    sync(client, pallets=[pallet("p1", barcode="48464443611")])  # scanned again: the full ID
+    assert state(client)["pallets"][0]["barcode"] == "464443611"
