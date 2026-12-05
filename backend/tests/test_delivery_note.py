@@ -146,6 +146,7 @@ def test_usa_forms_are_the_departments_workbook_filled_in(client, pallets):
     assert (p2["C5"].value, p2["A27"].value, p2["H19"].value) == ("LW 1335", None, None)  # nothing on page 2
     assert (c["K2"].value, c["C12"].value, c["F2"].value, c["K32"].value, c["K8"].value) == ("LW 1335", "B2", "Boeretrust", 120, "USA")
     assert (ins["A16"].value, ins["D17"].value, ins["A18"].value, ins["S4"].value) == ("B2", "USA", None, "Rev     2")
+    assert (ins["E12"].value, ins["O12"].value) == (None, None)  # the USA's papers have no vessel
     with zipfile.ZipFile(BytesIO(r.content)) as z:  # their logo and stamps, and values only: nothing left to work out
         assert "xl/media/image2.jpeg" in z.namelist() and "xl/calcChain.xml" not in z.namelist()
         assert not any(b"<f>" in z.read(n) for n in z.namelist() if n.startswith("xl/worksheets/"))
@@ -224,11 +225,30 @@ def test_eu_papers_are_the_same_without_the_phyto_pages(client, admin_client, pa
     assert admin_client.delete(f"/api/settings/targetreceivers/{t['id']}").status_code == 409
 
 
+def test_only_an_eu_note_has_a_vessel_on_its_inspection_sheets(client, pallets):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    sync_pallets(client, pallets=[pallet("p3", barcode="B3", market_id=3, market_name="EU Sea Freight")])
+    sync(client, note("n3", 1340, pallets=("p3",)))
+    ins = load_workbook(BytesIO(client.get("/api/deliverynote/n3/eu_forms.xlsx").content))["Inspection Sheet"]
+    assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:", "DEPARTURE DATE:")  # no ship yet: for a pen
+    sync(client, note("n3", 1340, pallets=("p3",), vessel=" MSC Aurora ", departs_on="2026-12-12"))
+    wb = load_workbook(BytesIO(client.get("/api/deliverynote/n3/eu_forms.xlsx").content))
+    for ins in (wb["Inspection Sheet"], wb["Inspection Sheet (2)"]):
+        assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:  MSC Aurora", "DEPARTURE DATE:  2026/12/12")
+    assert client.post("/api/deliverynote/sync", json={"notes": [note("n3", 1340, pallets=("p3",), departs_on="12 Dec")]}).json()["rejected"]
+    # A USA note keeps none.
+    sync(client, note(pallets=("p1",), vessel="MSC Aurora", departs_on="2026-12-12"))
+    n1 = next(n for n in notes(client) if n["uuid"] == "n1")
+    assert (n1["vessel"], n1["departs_on"]) == ("", "")
+
+
 def test_a_local_note_has_no_target_receiver(client, pallets):
     sync_pallets(client, pallets=[pallet("p3", barcode="B3", market_id=5, market_name="Local")])
-    sync(client, note(pallets=("p3",), target_receiver_id=1, target_receiver="Someone"))
+    sync(client, note(pallets=("p3",), target_receiver_id=1, target_receiver="Someone", vessel="X", departs_on="2026-12-12"))
     [n] = notes(client)
-    assert (n["target_receiver_id"], n["target_receiver"]) == (None, "")
+    assert (n["target_receiver_id"], n["target_receiver"], n["vessel"], n["departs_on"]) == (None, "", "", "")
 
 
 def test_the_number_is_b_for_local_and_lw_for_export():

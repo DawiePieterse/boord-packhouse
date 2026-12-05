@@ -148,6 +148,7 @@ def _facts(n, market: str):
     # The number as the farm writes it on the department's forms: LW 2300.
     return {"rows": rows, "doc_no": note_label(n).replace("-", " "), "market": market, "sender": sender(n),
             "day": date.fromisoformat(n.loaded_on) if n.loaded_on else None,
+            "vessel": (getattr(n, "vessel", "") or "").strip(), "departs_on": getattr(n, "departs_on", "") or "",
             "varieties": ", ".join(sorted({r["variety"] for r in rows if r["variety"]})),
             "receiver": [line.strip() for line in n.receiver.split("\n") if line.strip()][:6]}
 
@@ -203,6 +204,13 @@ def _inspection(f, page: int) -> dict:
     mine = f["rows"][11 * page:11 * page + 11]
     c = {"E9": f["receiver"][0] if f["receiver"] else None, "H10": "DATE:", "K10": f["day"], "O9": f"PUC : {f['sender']['puc']}",
          "C11": f"CULTIVAR:  {f['varieties']}", "B12": f["doc_no"]}
+    if f["market"] == "EU":
+        # PPECB's sheet has no place for the ship, which the EU inspection
+        # wants (the farm's EU papers of Dec 2026; the USA's don't): row 12
+        # beside the consignment note number is an empty bordered band in the
+        # header's bold, so it goes there. The labels print even when blank, for a pen.
+        c.update({"E12": f"VESSEL:  {f['vessel']}".rstrip(),
+                  "O12": f"DEPARTURE DATE:  {f['departs_on'].replace('-', '/')}".rstrip()})
     for i in range(11):
         x = mine[i] if i < len(mine) else None
         c.update({f"A{14 + 2 * i}": x["pallet_id"] if x else None, f"D{15 + 2 * i}": f["market"] if x else None})
