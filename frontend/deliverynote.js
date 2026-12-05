@@ -242,7 +242,7 @@ function noteForm() {
       ${label("Receiver", select("receiver", receiverChoices(d), d.receiver_id, "Receiver...", (r) => (r.text || receiverText(r)).split("\n").join(" · ")))}
       ${isExport(locked) ? label(`Target receiver (${groupTitle(locked)})`,
           select("target_receiver", targetChoices(d, locked), d.target_receiver_id, "Target receiver...", (t) => (t.text || targetText(t)).split("\n").join(" · "))) : ""}
-      ${isExport(locked) ? `<div class="flex gap-2">
+      ${locked === "eu" ? `<div class="flex gap-2">
         ${label("Vessel", input("vessel", `maxlength="60" placeholder="If known"`), "flex-1 min-w-0")}
         ${label("Departure date", input("departs_on", `type="date"`), "flex-1 min-w-0")}
       </div>` : ""}
@@ -393,8 +393,8 @@ async function saveNote() {
                         target_receiver_id: target ? target.id : null, target_receiver: target ? target.text || targetText(target) : "",
                         seal_no: d.juice ? "" : d.seal_no.trim(), cooled_to: d.juice ? "" : d.cooled_to.trim(),
                         loaded_on: d.loaded_on, offloaded_on: d.offloaded_on, pallets, bins,
-                        // PPECB's inspection sheet prints them; only an export note has them.
-                        vessel: isExport(group) ? d.vessel.trim() : "", departs_on: isExport(group) ? d.departs_on : "",
+                        // PPECB's EU inspection sheet prints them; only an EU note has them.
+                        vessel: group === "eu" ? d.vessel.trim() : "", departs_on: group === "eu" ? d.departs_on : "",
                         changed_by: op.id || "", changed_by_name: op.name || "", removed: false, rev: Date.now() });
   // Back to the list, where the note now shows; tap it there to print or share it.
   leaveNote();
