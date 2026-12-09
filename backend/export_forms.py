@@ -49,6 +49,16 @@ def market_group(name: str) -> str:
     return hit.group(1).lower() if hit else "local"
 
 
+AIR = re.compile(r"\bair\b", re.I)
+
+
+def by_sea(name: str) -> bool:
+    """An export pallet that sails, so its note has a vessel and departure
+    date: USA or EU, unless its market says air (USA Air Freight). The farm's
+    markets are plain USA and EU, all by sea."""
+    return market_group(name) != "local" and not AIR.search(name or "")
+
+
 def sender(n) -> dict:
     """Whose note it is, as its documents print it: name, registration line,
     contact lines, postal address, PUC, GGN and the prefix of its note
@@ -157,6 +167,7 @@ def _facts(n, market: str):
     return {"rows": rows, "doc_no": note_label(n).replace("-", " "), "market": market, "sender": sender(n),
             "day": date.fromisoformat(n.loaded_on) if n.loaded_on else None,
             "vessel": (getattr(n, "vessel", "") or "").strip(), "departs_on": getattr(n, "departs_on", "") or "",
+            "sea": by_sea((json.loads(n.pallets or "[]") or [{}])[0].get("market_name")),
             "varieties": ", ".join(sorted({r["variety"] for r in rows if r["variety"]})),
             "receiver": [line.strip() for line in n.receiver.split("\n") if line.strip()][:6]}
 
@@ -212,9 +223,9 @@ def _inspection(f, page: int) -> dict:
     mine = f["rows"][11 * page:11 * page + 11]
     c = {"E9": f["receiver"][0] if f["receiver"] else None, "H10": "DATE:", "K10": f["day"], "O9": f"PUC : {f['sender']['puc']}",
          "C11": f"CULTIVAR:  {f['varieties']}", "B12": f["doc_no"]}
-    if f["market"] == "EU":
-        # PPECB's sheet has no place for the ship, which the EU inspection
-        # wants (the farm's EU papers of Dec 2026; the USA's don't): row 12
+    if f["sea"]:
+        # PPECB's sheet has no place for the ship, which the inspection of a
+        # sea freight load wants (EU from Dec 2026, USA too since v0.87): row 12
         # beside the consignment note number is an empty bordered band in the
         # header's bold, so it goes there. The labels print even when blank, for a pen.
         vessel = f"VESSEL:  {f['vessel']}".rstrip()
