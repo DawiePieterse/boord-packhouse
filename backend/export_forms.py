@@ -311,18 +311,23 @@ def _filled(f, market: str) -> dict:
         parts = {name: z.read(name) for name in z.namelist()}
     cells = {"Consignment 1": _consignment(f), INSPECTION[0]: _inspection(f, 0), INSPECTION[1]: _inspection(f, 1)}
     book = parts["xl/workbook.xml"].decode()
+    drop = []
     if market == "USA":
         cells.update({PHYTO[0][0]: _phyto(f, 0), PHYTO[1][0]: _phyto(f, 1)})
     else:  # the EU has no phyto document
-        for name, _ in PHYTO:
-            book = re.sub(rf'<sheet name="{re.escape(name)}"[^>]*/>', "", book)
+        drop += [name for name, _ in PHYTO]
+    if len(f["rows"]) <= 11:  # all on the first inspection sheet: no blank second one to print
+        drop.append(INSPECTION[1])
+        del cells[INSPECTION[1]]
+    for name in drop:
+        book = re.sub(rf'<sheet name="{re.escape(name)}"[^>]*/>', "", book)
     names = re.findall(r'<sheet name="([^"]+)"', book)
     book = re.sub(r'activeTab="\d+"', f'activeTab="{names.index("Consignment 1")}"', book)
     # Every value is written, none worked out: no formulas, so no calculation chain.
     parts["xl/workbook.xml"] = book.encode()
     parts["xl/_rels/workbook.xml.rels"] = re.sub(r"<Relationship [^>]*calcChain[^>]*>", "",
                                                  parts["xl/_rels/workbook.xml.rels"].decode()).encode()
-    if market != "USA":
+    if drop:
         rels = parts["xl/_rels/workbook.xml.rels"].decode()
         live = set(re.findall(r'r:id="([^"]+)"', book))
         rels = re.sub(r'<Relationship [^>]*Id="([^"]+)"[^>]*worksheets/[^>]*>',

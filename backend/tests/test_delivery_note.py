@@ -139,7 +139,8 @@ def test_usa_forms_are_the_departments_workbook_filled_in(client, pallets):
     r = client.get("/api/deliverynote/n1/usa_forms.xlsx")
     assert r.status_code == 200 and 'usa_forms_LW-1335.xlsx' in r.headers["content-disposition"]
     wb = load_workbook(BytesIO(r.content))
-    assert wb.sheetnames == ["Phyto (1)", "Phyto (2)", "Consignment 1", "Inspection Sheet", "Inspection Sheet (2)"]
+    # 2 lines: all on the first inspection sheet, so no blank second one
+    assert wb.sheetnames == ["Phyto (1)", "Phyto (2)", "Consignment 1", "Inspection Sheet"]
     p, p2, c, ins = wb["Phyto (1)"], wb["Phyto (2)"], wb["Consignment 1"], wb["Inspection Sheet"]
     assert (p["C5"].value, p["B27"].value, p["N28"].value, p["K19"].value, p["L23"].value, p["B29"].value, p["A29"].value) == (
         "LW 1335", "060099005963004759", "002", 120, 2, None, None)
@@ -207,6 +208,8 @@ def test_the_forms_hold_21_pallet_lines_numbered_on_over_the_phyto_pages():
     ins2 = wb["Inspection Sheet (2)"]
     assert (ins2["A14"].value, ins2["A32"].value, ins2["A34"].value, ins2["D33"].value) == ("B11", "B20", None, "USA")
     assert (ins2["C32"].value, ins2["C34"].value) == (1, None)  # no stray Class 1 on an empty row
+    sheets = lambda k: load_workbook(BytesIO(export_forms.forms(note_of(k)))).sheetnames
+    assert "Inspection Sheet (2)" not in sheets(11) and "Inspection Sheet (2)" in sheets(12)
     with pytest.raises(export_forms.TooManyLines):
         export_forms.forms(note_of(22))
 
@@ -218,7 +221,7 @@ def test_eu_papers_are_the_same_without_the_phyto_pages(client, admin_client, pa
     t = admin_client.post("/api/settings/targetreceivers", json={"name": "Rotterdam Fresh", "market": "EU"}).json()
     sync(client, note(pallets=("p1", "p2"), target_receiver_id=t["id"], target_receiver="Rotterdam Fresh\nRotterdam"))
     wb = load_workbook(BytesIO(client.get("/api/deliverynote/n1/eu_forms.xlsx").content))
-    assert wb.sheetnames == ["Consignment 1", "Inspection Sheet", "Inspection Sheet (2)"]
+    assert wb.sheetnames == ["Consignment 1", "Inspection Sheet"]
     c, ins = wb["Consignment 1"], wb["Inspection Sheet"]
     assert (c["K8"].value, ins["D15"].value) == ("EU", "EU")
     assert client.get("/api/deliverynote/n1/uk_forms.xlsx").status_code == 404
@@ -236,7 +239,7 @@ def test_only_an_eu_note_has_a_vessel_on_its_inspection_sheets(client, pallets):
     assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:", "DEPARTURE DATE:")  # no ship yet: for a pen
     sync(client, note("n3", 1340, pallets=("p3",), vessel=" MSC Aurora ", departs_on="2026-12-12"))
     wb = load_workbook(BytesIO(client.get("/api/deliverynote/n3/eu_forms.xlsx").content))
-    for ins in (wb["Inspection Sheet"], wb["Inspection Sheet (2)"]):
+    for ins in (wb["Inspection Sheet"],):
         assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:  MSC Aurora", "DEPARTURE DATE:  2026/12/12")
     assert client.post("/api/deliverynote/sync", json={"notes": [note("n3", 1340, pallets=("p3",), departs_on="12 Dec")]}).json()["rejected"]
     # A USA note keeps none.
