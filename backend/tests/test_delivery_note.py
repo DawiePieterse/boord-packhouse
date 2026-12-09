@@ -147,7 +147,7 @@ def test_usa_forms_are_the_departments_workbook_filled_in(client, pallets):
     assert (p2["C5"].value, p2["A27"].value, p2["H19"].value) == ("LW 1335", None, None)  # nothing on page 2
     assert (c["K2"].value, c["C12"].value, c["F2"].value, c["K32"].value, c["K8"].value) == ("LW 1335", "B2", "Boeretrust", 120, "USA")
     assert (ins["A16"].value, ins["D17"].value, ins["A18"].value, ins["S4"].value) == ("B2", "USA", None, "Rev     2")
-    assert (ins["E12"].value, ins["O12"].value) == (None, None)  # the USA's papers have no vessel
+    assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:", "DEPARTURE DATE:")  # USA by sea: for a pen
     with zipfile.ZipFile(BytesIO(r.content)) as z:  # their logo and stamps, and values only: nothing left to work out
         assert "xl/media/image2.jpeg" in z.namelist() and "xl/calcChain.xml" not in z.namelist()
         assert not any(b"<f>" in z.read(n) for n in z.namelist() if n.startswith("xl/worksheets/"))
@@ -229,7 +229,7 @@ def test_eu_papers_are_the_same_without_the_phyto_pages(client, admin_client, pa
     assert admin_client.delete(f"/api/settings/targetreceivers/{t['id']}").status_code == 409
 
 
-def test_only_an_eu_note_has_a_vessel_on_its_inspection_sheets(client, pallets):
+def test_a_sea_freight_note_has_a_vessel_on_its_inspection_sheets(client, pallets):
     from io import BytesIO
 
     from openpyxl import load_workbook
@@ -242,10 +242,16 @@ def test_only_an_eu_note_has_a_vessel_on_its_inspection_sheets(client, pallets):
     for ins in (wb["Inspection Sheet"],):
         assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:  MSC Aurora", "DEPARTURE DATE:  2026/12/12")
     assert client.post("/api/deliverynote/sync", json={"notes": [note("n3", 1340, pallets=("p3",), departs_on="12 Dec")]}).json()["rejected"]
-    # A USA note keeps none.
+    # USA by sea has them too (v0.87), on its own forms.
     sync(client, note(pallets=("p1",), vessel="MSC Aurora", departs_on="2026-12-12"))
     n1 = next(n for n in notes(client) if n["uuid"] == "n1")
-    assert (n1["vessel"], n1["departs_on"]) == ("", "")
+    assert (n1["vessel"], n1["departs_on"]) == ("MSC Aurora", "2026-12-12")
+    ins = load_workbook(BytesIO(client.get("/api/deliverynote/n1/usa_forms.xlsx").content))["Inspection Sheet"]
+    assert (ins["E12"].value, ins["O12"].value) == ("VESSEL:  MSC Aurora", "DEPARTURE DATE:  2026/12/12")
+    # Air freight (or local) has none: the same rule on the phone (bySea) and the server.
+    from export_forms import by_sea
+    assert [by_sea(m) for m in ("USA", "EU", "USA Sea Freight", "EU Air Freight", "Local", None)] == [
+        True, True, True, False, False, False]
 
 
 def test_the_second_inspection_sheet_takes_the_vessel_from_the_first():

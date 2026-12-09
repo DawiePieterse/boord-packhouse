@@ -50,7 +50,7 @@ class NoteIn(SQLModel):
     cooled_to: str = ""
     loaded_on: str = ""
     offloaded_on: str = ""
-    vessel: str = ""        # an EU note's ship and the day it sails, for the inspection sheet
+    vessel: str = ""        # a sea freight note's ship and the day it sails, for the inspection sheet
     departs_on: str = ""
     pallets: list = []      # [{uuid, ...}]: only the uuid is read, the rest is the server's copy
     bins: list = []         # a juice load's bins instead, read the same way
@@ -221,10 +221,10 @@ def sync(body: SyncIn, session: Session = Depends(get_packhouse_session)):
             export = bool(rec.pallets) and export_forms.market_group(session.get(Pallet, _uuids(rec)[0]).market_name) != "local"
             row.target_receiver_id = rec.target_receiver_id if export else None
             row.target_receiver = rec.target_receiver.strip() if export else ""
-            # Only an EU note has a vessel and departure date (PPECB's EU inspection wants them).
-            eu = export and export_forms.market_group(session.get(Pallet, _uuids(rec)[0]).market_name) == "eu"
-            row.vessel = rec.vessel.strip() if eu else ""
-            row.departs_on = rec.departs_on if eu else ""
+            # Only a sea freight note (USA or EU, not air) has a vessel and departure date.
+            sea = bool(rec.pallets) and export_forms.by_sea(session.get(Pallet, _uuids(rec)[0]).market_name)
+            row.vessel = rec.vessel.strip() if sea else ""
+            row.departs_on = rec.departs_on if sea else ""
         session.add(row)
         if not rec.removed and not rec.bins and supplier_id == own:  # the farm's last B-/LW- number moves on past this one
             settings = session.get(DeliveryNoteSettings, 1)
