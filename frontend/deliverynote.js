@@ -292,12 +292,20 @@ function printButtons(d, picked, pickedBins) {
   const saved = noteSaved(d);
   const dis = saved ? "" : "disabled";
   const buttons = !isExport(noteGroup(note))
-    ? `<button type="button" data-pdf ${dis} class="${PRINT_BTN}"><i class="fa-solid fa-share-from-square"></i> Print or share</button>`
+    ? `<button type="button" data-pdf ${dis} class="${PRINT_BTN}"><i class="fa-solid fa-share-from-square"></i> Print or share</button>` + printButton("pdf", "Print", dis)
     : exportButtons(note, saved);
   return `<div id="notePrint" class="space-y-3">${buttons}
       <div id="printHint" class="text-xs text-slate-500 text-center empty:hidden">${esc(saved ? "" : printWait(d))}</div></div>`;
 }
 const PRINT_BTN = "w-full border border-slate-300 rounded-xl py-3 font-semibold disabled:opacity-40";
+// A laptop's Chrome or Edge can share files too, so Print or share opens the
+// computer's share window there and never prints. Print opens the PDF in a
+// new tab instead, whose PDF viewer prints it (Ctrl+P on a laptop; on an
+// iPhone the tab's share button, Print; Android Chrome has no PDF viewer and
+// hands it to the phone's own). A PDF only: a browser can't print an .xlsx.
+function printButton(papers, label, dis) {
+  return `<button type="button" data-print="${papers}" ${dis} class="${PRINT_BTN}"><i class="fa-solid fa-print"></i> ${label}</button>`;
+}
 
 // Saved means the server has this note: it is in the list and not still in
 // the outbox (synced 0) or refused (error). A server row carries no synced
@@ -454,20 +462,30 @@ function exportButtons(note, saved) {
   const markets = (note.pallets || []).map((p) => p.market_name || "");
   return EXPORT_MARKETS.filter(([, , re]) => markets.some((m) => re.test(m))).map(([key, label]) =>
     [["xlsx", "fa-file-excel", "Excel"], ["pdf", "fa-file-pdf", "PDF"]].map(([ext, icon, kind]) =>
-      `<button type="button" data-export="${key}_forms.${ext}" ${saved ? "" : "disabled"} class="${PRINT_BTN}"><i class="fa-solid ${icon}"></i> Print or share ${label} documents (${kind})</button>`).join("")).join("");
+      `<button type="button" data-export="${key}_forms.${ext}" ${saved ? "" : "disabled"} class="${PRINT_BTN}"><i class="fa-solid ${icon}"></i> Print or share ${label} documents (${kind})</button>`
+      + (ext === "pdf" ? printButton(`${key}_forms.pdf`, `Print ${label} documents`, saved ? "" : "disabled") : "")).join("")).join("");
 }
 
 // The server makes the PDF, so the note must have reached it: a copy still
 // in the outbox would print as it was before. The buttons are greyed out
 // until then (printButtons); this check is the backstop behind them.
-async function shareNote(papers) {
+// print: open it in a new tab to print (printButton) instead of sharing. The
+// tab is opened at the tap, before the PDF is fetched: one opened after an
+// await is taken for a pop-up and blocked.
+async function shareNote(papers, print) {
   const n = Store.notes().find((x) => x.uuid === dn.draft.uuid);
   const msg = $("noteMsg");
   if (!noteSaved(dn.draft)) { msg.textContent = n ? "Still sending this note - try again when the pill says synced." : "Save the delivery note first."; Store.syncNow(); return; }
   msg.textContent = "";
+  const tab = print ? window.open("", "_blank") : null;
   try {
     // papers: an export market's papers ("usa_forms.xlsx", "eu_forms.pdf"), else the note's PDF.
     const blob = await Boord.api(`/api/deliverynote/${encodeURIComponent(n.uuid)}/${papers || "pdf"}`);
+    if (print) {
+      if (!tab) { msg.textContent = "The browser blocked the new tab - allow pop-ups for this site."; return; }
+      tab.location = URL.createObjectURL(blob); // the tab's PDF viewer prints it
+      return;
+    }
     const name = papers ? papers.replace(".", `_${noteLabel(n)}.`) : `afleweringsnota_${noteLabel(n)}.pdf`;
     const file = new File([blob], name, { type: blob.type });
     try {
@@ -482,6 +500,7 @@ async function shareNote(papers) {
       msg.textContent = "Saved to Downloads - open it there to print or share it.";
     }
   } catch (e) {
+    if (tab) tab.close();
     if (e.name === "AbortError") return; // closed the share sheet
     msg.textContent = Boord.errorDetail(e, "No connection to the server - printing needs it.");
   }
@@ -507,6 +526,7 @@ function onDeliveryClick(ev) {
   else if ("savenote" in t.dataset) saveNote();
   else if ("pdf" in t.dataset) shareNote();
   else if (t.dataset.export) shareNote(t.dataset.export);
+  else if (t.dataset.print) shareNote(t.dataset.print === "pdf" ? "" : t.dataset.print, true);
   else if ("removenote" in t.dataset) removeNote();
 }
 
