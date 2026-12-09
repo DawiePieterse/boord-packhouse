@@ -253,6 +253,7 @@ const palletSummary = (p) => `
       </div>
       <div class="text-sm">${esc(palletDateCode(p))} · ${esc(p.supplier_name || "-")} · ${esc(p.market_name || "-")}</div>
       <div class="text-xs text-slate-500 truncate empty:hidden">${[p.barcode && `Barcode ${esc(palletCode(p.barcode))}`, p.scanned_by_name && esc(p.scanned_by_name)].filter(Boolean).join(" · ")}</div>
+      ${labelProblem(palletCode(p.barcode)) ? `<div class="text-xs font-semibold text-amber-700"><i class="fa-solid fa-triangle-exclamation"></i> Check this barcode against the label: ${esc(labelProblem(palletCode(p.barcode)))}.</div>` : ""}
       <ol class="list-decimal pl-6 mt-1 text-sm">
         ${p.lines.map((l) => `<li><b>${l.cartons}</b> x ${esc(l.packaging_name)}${l.block_id ? `, ${esc(l.block_name)}${l.variety ? `, ${esc(l.variety)}` : ""}` : ""}, Litchis</li>`).join("")}
       </ol>`;
@@ -452,9 +453,18 @@ function palletCode(text) {
 const sameCode = (kept, code) => kept === code || (/^\d{9}$/.test(code) && kept === code.slice(0, 8));
 const palletWithCode = (code, uuid) => Store.pallets().find((p) => sameCode(palletCode(p.barcode), code) && p.uuid !== uuid);
 
-function onPalletCode(text) {
+// A read that fails its label's check digit (suggest.js labelProblem) is never
+// taken, and an ITF one only as ITF-14. Eight Capered labels went in a digit
+// short (8 Dec: 4846444008 for 46444400 8), the same read twice in a row, so
+// reading twice is no check; an even count of digits points at ITF.
+function onPalletCode(text, result) {
   if (!palletScanner) return; // the camera reports a code many times a second
   const code = palletCode(text);
+  const format = ((result && result.result && result.result.format) || {}).formatName;
+  if ((format === "ITF" && code.length !== 14) || labelProblem(code)) {
+    $("palletScanMsg").textContent = "Reading the label... hold the phone steady, or type the number printed on it.";
+    return;
+  }
   if (!palletConfirm(code)) return;
   const other = palletWithCode(code, cn.draft.uuid);
   if (other) {
@@ -489,6 +499,7 @@ async function savePallet() {
   if (!supplier) return fail("No supplier yet: this needs the server once, to fetch Boord's suppliers.");
   if (!market) return fail("Pick the market.");
   if (!barcode) return fail("Scan the pallet label first.");
+  if (labelProblem(barcode)) return fail(`Barcode ${barcode}: ${labelProblem(barcode)}.`);
   const twin = seasonPallets(d.pallet ? seasonOf(d.pallet.scanned_at) : seasonOf(nowIso())).find((p) => p.pallet_ref === d.ref && p.uuid !== d.uuid);
   if (twin) return fail(`Pallet ${d.ref} is already used this season.`);
   if (!lines.length) return fail("Pick a carton type and the number of cartons.");

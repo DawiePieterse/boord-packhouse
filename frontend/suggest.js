@@ -111,4 +111,30 @@ function batchNo(tentId, when, sources, uuid) {
   return `T${tentId}-${dateCode(when)}-${p(when.getHours())}${p(when.getMinutes())}-${fruit}-${uuid.replace(/-/g, "").slice(0, 2).toUpperCase()}`;
 }
 
-if (typeof module !== "undefined") module.exports = { suggestMinutes, describeSuggestion, estimateResidue, batchNo, dateCode };
+// What is wrong with a pallet label's code as it is kept (palletCode in
+// consignment.js), or "" when nothing is: each kind the farm's labels carry
+// is checked by its own check digit, so a misread or a typo is caught. A
+// GS1 code (SSCC 18, ITF-14, EAN-13) has the GS1 mod-10 digit. A Capered
+// pallet ID (9 digits, 46...) has a mod-11 digit worked out from the farm's labels.
+// A Capered label read short (its copy number, then too few digits: eight
+// pallets by v0.80) is neither. Any other code has no check we know of.
+function gs1Ok(c) {
+  const s = [...c.slice(0, -1)].reverse().reduce((t, d, i) => t + d * (i % 2 ? 1 : 3), 0);
+  return (10 - s % 10) % 10 === Number(c.slice(-1));
+}
+// ponytail: fitted to 100 labels that all start 4644 or 4645; the weights of
+// the first four digits are unproven, so a new range of labels may need them.
+function caperedOk(c) {
+  const s = [1, 8, 6, 2, 0, 7, 5, 3].reduce((t, w, i) => t + w * c[i], 6);
+  return s % 11 % 10 === Number(c[8]);
+}
+function labelProblem(code) {
+  const c = String(code || "");
+  const wrong = "its check digit doesn't match: a misread or a typo. Type the number printed on the label";
+  if (/^(\d{18}|\d{14}|\d{13})$/.test(c)) return gs1Ok(c) ? "" : wrong;
+  if (/^46\d{7}$/.test(c)) return caperedOk(c) ? "" : wrong;
+  if (/^4\d464\d{4,5}$/.test(c)) return "digits are missing (a Capered label reads 11). Type the number printed on the label";
+  return "";
+}
+
+if (typeof module !== "undefined") module.exports = { suggestMinutes, describeSuggestion, estimateResidue, batchNo, dateCode, labelProblem };
