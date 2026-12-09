@@ -1,7 +1,7 @@
 // Self-check for suggest.js:  node frontend/suggest_check.js
 // Also run by backend/tests/test_suggest.py.
 const assert = require("assert");
-const { suggestMinutes, describeSuggestion, estimateResidue, batchNo, dateCode } = require("./suggest.js");
+const { suggestMinutes, describeSuggestion, estimateResidue, batchNo, dateCode, labelProblem } = require("./suggest.js");
 
 const settings = {
   ref_grams: 425, ref_crates: 24, ref_crate_kg: 20, ref_temp: 25, ref_humidity: 60,
@@ -74,3 +74,20 @@ const at = new Date(2026, 9, 26, 10, 7);
 assert.strictEqual(batchNo(2, at, [{ block_id: "15" }], "k7ab-1"), "T2-4104-1007-B15-K7");
 assert.strictEqual(batchNo(2, at, [{ block_id: "12" }, { block_id: "14" }], "0a"), "T2-4104-1007-B12/14-0A");
 assert.strictEqual(batchNo(1, at, [{ block_id: "8a" }, { supplier_id: 2 }], "zz"), "T1-4104-1007-B8a/S2-ZZ");
+
+// Pallet labels: every Capered ID off the 8 Dec sheet passes, each with its
+// printed check digit; the short reads that went onto pallets 043, 046 and 048
+// and a slipped digit don't. SSCCs and ITF-14 by the GS1 digit.
+for (const id of ["464443624", "464443880", "464443971", "464444064", "464443915", "464444036", "464444008", "464443997",
+                  "464443877", "464444077", "464443956", "464444049", "464450110", "464450122"]) {
+  assert.strictEqual(labelProblem(id), "", id);
+  assert.ok(labelProblem(id.slice(0, 8) + ((+id[8] + 1) % 10)), id);
+}
+for (const bad of ["4846444008", "4746444077", "4846444049", "474644092", "464443971".replace("97", "79")]) assert.ok(labelProblem(bad), bad);
+assert.strictEqual(labelProblem("006001234500000012"), "");
+assert.ok(labelProblem("006001234500000017"));
+assert.strictEqual(labelProblem("10060012345008"), "");
+assert.strictEqual(labelProblem("BOOK-1321-1"), "");
+assert.strictEqual(labelProblem("102026001"), "");   // not a Capered ID: no check we know
+assert.strictEqual(labelProblem("46444362"), "");   // v0.78's 8 digits: nothing to check
+console.log("labelProblem: all checks passed");
