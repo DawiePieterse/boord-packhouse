@@ -8,7 +8,7 @@ const Boord = {
   // scripts/release.sh refuses a tag that disagrees with it, and
   // /api/version reads it back. Shown in the header so a stale cached copy
   // on a phone is obvious at a glance.
-  VERSION: "0.84",
+  VERSION: "0.85",
 
   getDeviceId() { return localStorage.getItem("boord_device_id"); },
   // Re-pointing a tablet at a different device slot has to drop the picking
