@@ -248,6 +248,27 @@ def test_only_an_eu_note_has_a_vessel_on_its_inspection_sheets(client, pallets):
     assert (n1["vessel"], n1["departs_on"]) == ("", "")
 
 
+def test_the_second_inspection_sheet_takes_the_vessel_from_the_first():
+    # Typed once in Excel, on the first sheet: the second's cells follow it.
+    import json as _json
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    import export_forms
+    from models import DeliveryNote
+    line = {"cartons": 252, "packaging_name": "2kg", "carton_kg": 2, "block_name": "ML2"}
+    n = DeliveryNote(uuid="x", note_no=7, created_at=datetime.now(), loaded_on="2026-12-09", receiver="TFFGSA",
+                     vessel="MSC Aurora", departs_on="2026-12-12",
+                     pallets=_json.dumps([{"pallet_ref": f"{i:03d}", "barcode": f"B{i}", "date_code": "0205",
+                                           "market_name": "EU Sea Freight", "lines": [line]} for i in range(12)]))
+    data = export_forms.forms(n, "EU")
+    shown, typed = load_workbook(BytesIO(data), data_only=True), load_workbook(BytesIO(data))
+    for ref, text in (("E12", "VESSEL:  MSC Aurora"), ("O12", "DEPARTURE DATE:  2026/12/12")):
+        assert shown["Inspection Sheet"][ref].value == shown["Inspection Sheet (2)"][ref].value == text
+        assert typed["Inspection Sheet (2)"][ref].value == f"='Inspection Sheet'!{ref}"
+
+
 def test_a_local_note_has_no_target_receiver(client, pallets):
     sync_pallets(client, pallets=[pallet("p3", barcode="B3", market_id=5, market_name="Local")])
     sync(client, note(pallets=("p3",), target_receiver_id=1, target_receiver="Someone", vessel="X", departs_on="2026-12-12"))

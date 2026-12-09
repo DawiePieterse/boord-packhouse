@@ -217,8 +217,16 @@ def _inspection(f, page: int) -> dict:
         # wants (the farm's EU papers of Dec 2026; the USA's don't): row 12
         # beside the consignment note number is an empty bordered band in the
         # header's bold, so it goes there. The labels print even when blank, for a pen.
-        c.update({"E12": f"VESSEL:  {f['vessel']}".rstrip(),
-                  "O12": f"DEPARTURE DATE:  {f['departs_on'].replace('-', '/')}".rstrip()})
+        vessel = f"VESSEL:  {f['vessel']}".rstrip()
+        departs = f"DEPARTURE DATE:  {f['departs_on'].replace('-', '/')}".rstrip()
+        if page:
+            # The farm often types the ship in the Excel file instead: the second
+            # sheet's cells follow the first's, so it is typed once. The only
+            # formulas in the workbook, each with its value, so a viewer that
+            # doesn't calculate still shows what the note holds.
+            first = f"'{INSPECTION[0]}'!"
+            vessel, departs = Formula(first + "E12", vessel), Formula(first + "O12", departs)
+        c.update({"E12": vessel, "O12": departs})
     for i in range(11):
         x = mine[i] if i < len(mine) else None
         # Class: the template prints 1 on every row; an empty row keeps none,
@@ -226,6 +234,14 @@ def _inspection(f, page: int) -> dict:
         c.update({f"A{14 + 2 * i}": x["pallet_id"] if x else None, f"C{14 + 2 * i}": 1 if x else None,
                   f"D{15 + 2 * i}": f["market"] if x else None})
     return c
+
+
+class Formula(str):
+    """A cell worked out by Excel: the formula, and as the str the value it gives now."""
+    def __new__(cls, formula: str, value: str):
+        self = super().__new__(cls, value)
+        self.formula = formula
+        return self
 
 
 def _cell(ref: str, attrs: str, value) -> str:
@@ -237,6 +253,8 @@ def _cell(ref: str, attrs: str, value) -> str:
         value = value.date()
     if isinstance(value, date):
         value = (value - EPOCH).days
+    if isinstance(value, Formula):
+        return f'<c r="{ref}"{s} t="str"><f>{escape(value.formula)}</f><v>{escape(str(value))}</v></c>'
     if value is None or value == "":
         return f'<c r="{ref}"{s}/>'
     if isinstance(value, (int, float)) and not isinstance(value, bool):
