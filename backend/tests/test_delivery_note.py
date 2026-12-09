@@ -206,6 +206,7 @@ def test_the_forms_hold_21_pallet_lines_numbered_on_over_the_phyto_pages():
     assert (c["C31"].value, c["J31"].value, c["I31"].value, c["C6"].value.day) == ("B20", "Rhino 4.5 kg", 34, 18)
     ins2 = wb["Inspection Sheet (2)"]
     assert (ins2["A14"].value, ins2["A32"].value, ins2["A34"].value, ins2["D33"].value) == ("B11", "B20", None, "USA")
+    assert (ins2["C32"].value, ins2["C34"].value) == (1, None)  # no stray Class 1 on an empty row
     with pytest.raises(export_forms.TooManyLines):
         export_forms.forms(note_of(22))
 

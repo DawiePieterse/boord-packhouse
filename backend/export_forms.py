@@ -221,7 +221,10 @@ def _inspection(f, page: int) -> dict:
                   "O12": f"DEPARTURE DATE:  {f['departs_on'].replace('-', '/')}".rstrip()})
     for i in range(11):
         x = mine[i] if i < len(mine) else None
-        c.update({f"A{14 + 2 * i}": x["pallet_id"] if x else None, f"D{15 + 2 * i}": f["market"] if x else None})
+        # Class: the template prints 1 on every row; an empty row keeps none,
+        # or a lone 1 stands under the last pallet.
+        c.update({f"A{14 + 2 * i}": x["pallet_id"] if x else None, f"C{14 + 2 * i}": 1 if x else None,
+                  f"D{15 + 2 * i}": f["market"] if x else None})
     return c
 
 
