@@ -481,10 +481,11 @@ async function shareNote(papers, print) {
   const msg = $("noteMsg");
   if (!noteSaved(dn.draft)) { msg.textContent = n ? "Still sending this note - try again when the pill says synced." : "Save the delivery note first."; Store.syncNow(); return; }
   msg.textContent = "";
-  const tab = print ? window.open("", "_blank") : null;
+  const tab = print && !ANDROID ? window.open("", "_blank") : null;
   try {
     // papers: an export market's papers ("usa_forms.xlsx", "eu_forms.pdf"), else the note's PDF.
     const blob = await Boord.api(`/api/deliverynote/${encodeURIComponent(n.uuid)}/${papers || "pdf"}`);
+    if (print && ANDROID) { msg.textContent = "Getting it ready to print..."; await printPdf(blob); msg.textContent = ""; return; }
     if (print) {
       if (!tab) { msg.textContent = "The browser blocked the new tab - allow pop-ups for this site."; return; }
       tab.location = URL.createObjectURL(blob); // the tab's PDF viewer prints it
@@ -508,6 +509,65 @@ async function shareNote(papers, print) {
     if (e.name === "AbortError") return; // closed the share sheet
     msg.textContent = Boord.errorDetail(e, "No connection to the server - printing needs it.");
   }
+}
+
+// Android Chrome opens a PDF in a viewer with no Print in its menu (a phone
+// at the pack house, 10 Dec 2026: Share, Find in page, Open with, nothing
+// else), so Print there draws the PDF's pages here with Mozilla's pdf.js
+// (vendor/pdfjs, 3.11 legacy: plain scripts, no module MIME types to get
+// wrong on the farm PC), as pictures in #printPages, and window.print()
+// hands them to Android's own print screen. Each picture fills its page: the
+// PDF already has its margins. pdf.js loads at the first Print, not with the app.
+const ANDROID = /Android/i.test(navigator.userAgent);
+let pdfjsLoading = null;
+function loadPdfjs() {
+  pdfjsLoading = pdfjsLoading || new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "vendor/pdfjs/pdf.min.js";
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdfjs/pdf.worker.min.js"; ok(pdfjsLib); };
+    s.onerror = () => { pdfjsLoading = null; fail(new Error("Could not load the PDF printer - check the connection.")); };
+    document.head.appendChild(s);
+  });
+  return pdfjsLoading;
+}
+async function printPdf(blob) {
+  const lib = await loadPdfjs();
+  const pdf = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const imgs = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const view = page.getViewport({ scale: 2.5 }); // 180 dpi: sharp on paper, small enough for a phone
+    const canvas = Object.assign(document.createElement("canvas"), { width: view.width, height: view.height });
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport: view }).promise;
+    const img = new Image();
+    img.src = canvas.toDataURL("image/png");
+    if (view.width > view.height) img.className = "wide";
+    await img.decode();
+    imgs.push(img);
+  }
+  let box = $("printPages");
+  if (!box) {
+    box = Object.assign(document.createElement("div"), { id: "printPages" });
+    // A named page so a landscape sheet (the export papers) prints landscape;
+    // portrait stays the unnamed page, as naming it too put a blank page first.
+    // Heights in mm, a hair under A4: vh is the first page's, wrong for a
+    // landscape one, and a picture a fraction too tall spills onto a blank page.
+    document.head.appendChild(Object.assign(document.createElement("style"), { textContent: `
+      #printPages { display: none; }
+      @page { size: A4 portrait; margin: 0; }
+      @page wide { size: A4 landscape; margin: 0; }
+      @media print {
+        body { margin: 0 !important; }
+        body > *:not(#printPages) { display: none !important; }
+        #printPages { display: block; }
+        #printPages img { display: block; width: 100%; height: 296mm; object-fit: contain; break-after: page; }
+        #printPages img.wide { page: wide; height: 209mm; }
+        #printPages img:last-child { break-after: auto; }
+      }` }));
+    document.body.appendChild(box);
+  }
+  box.replaceChildren(...imgs); // the last print's pages go; these stay until the next
+  window.print();
 }
 
 function onDeliveryClick(ev) {
