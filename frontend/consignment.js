@@ -260,8 +260,8 @@ const palletSummary = (p) => `
 
 // ---- A pallet: scan its label, then what is on it ---------------------------
 
-// What this phone last saved (market, carton type, block): a new
-// pallet starts from it. Only a convenience, so a missing copy is no harm.
+// What this phone last saved (market, carton type, block, Qty): a new
+// pallet starts from it, since a run of pallets mostly carries the same count. Only a convenience, so a missing copy is no harm.
 const LAST_USED = "ph_pallet_last";
 function lastUsed() {
   try { return JSON.parse(localStorage.getItem(LAST_USED)) || {}; } catch (_) { return {}; }
@@ -269,7 +269,7 @@ function lastUsed() {
 function rememberUsed(d, lines) {
   const l = lines[lines.length - 1];
   try {
-    localStorage.setItem(LAST_USED, JSON.stringify({ market_id: d.market_id, packaging_id: l.packaging_id, block_id: l.block_id || "" }));
+    localStorage.setItem(LAST_USED, JSON.stringify({ market_id: d.market_id, packaging_id: l.packaging_id, block_id: l.block_id || "", cartons: l.cartons }));
   } catch (_) { /* private mode */ }
 }
 // A remembered id only if it is still on offer: a retired carton or market is not picked for you.
@@ -286,10 +286,10 @@ function openPallet(pallet) {
     // the supplier's whose list this is: picked at the top, not on the pallet.
     const newest = newestFirst()[0] || {};
     const line = (newest.lines || []).slice(-1)[0] || {};
-    const last = { market_id: newest.market_id, packaging_id: line.packaging_id, block_id: line.block_id, ...lastUsed() };
+    const last = { market_id: newest.market_id, packaging_id: line.packaging_id, block_id: line.block_id, cartons: line.cartons, ...lastUsed() };
     cn.draft = { uuid: Boord.uuid(), pallet: null, barcode: "", ref: nextRef(),
                  supplier_id: currentSupplier().id, market_id: stillOffered(Store.markets(), last.market_id),
-                 lines: [{ packaging_id: stillOffered(Store.packaging(), last.packaging_id), cartons: "", block_id: last.block_id || "" }] };
+                 lines: [{ packaging_id: stillOffered(Store.packaging(), last.packaging_id), cartons: last.cartons == null ? "" : String(last.cartons), block_id: last.block_id || "" }] };
   }
   renderConsignment();
 }
@@ -363,8 +363,7 @@ function palletForm() {
   const cell = "min-w-0 border border-slate-300 rounded-lg px-2 py-3";
   const lines = d.lines.map((l, i) => `
     <div class="flex gap-1.5 items-center" data-line="${i}">
-      <span class="w-5 shrink-0 text-center text-sm text-slate-500">${i + 1}</span>
-      <input data-field="cartons" inputmode="numeric" maxlength="4" placeholder="Qty" value="${esc(l.cartons)}" class="w-12 shrink-0 ${cell}">
+      <input data-field="cartons" inputmode="numeric" maxlength="4" placeholder="Qty" value="${esc(l.cartons)}" class="w-20 shrink-0 text-lg ${cell}">
       <select data-field="pack" class="flex-1 ${cell}">${options(packs, l.packaging_id, "Carton...")}</select>
       <select data-field="lineblock" class="flex-1 ${cell}">
         <option value="">Block...</option>
@@ -392,7 +391,7 @@ function palletForm() {
       </div>
       <div id="palletScanMsg" class="text-sm text-red-600 empty:hidden">${d.pallet && d.pallet.error ? `Not saved: ${esc(d.pallet.error)}.` : ""}</div>
       <div class="text-sm font-semibold text-slate-600">What is on the pallet</div>
-      <div class="flex gap-1.5 text-xs text-slate-500 -mb-2"><span class="w-5 shrink-0"></span><span class="w-12 shrink-0">Qty</span><span class="flex-1">Carton type</span><span class="flex-1">Block</span><span class="w-8 shrink-0"></span></div>
+      <div class="flex gap-1.5 text-xs text-slate-500 -mb-2"><span class="w-20 shrink-0">Qty</span><span class="flex-1">Carton type</span><span class="flex-1">Block</span><span class="w-8 shrink-0"></span></div>
       ${lines}
       <button type="button" data-addline class="text-blue-700 font-semibold"><i class="fa-solid fa-plus"></i> Another line</button>
       <button type="button" data-save class="w-full boord-btn-primary rounded-xl py-4 text-lg font-bold">Save pallet</button>
@@ -540,16 +539,16 @@ function onConsignmentClick(ev) {
   else if ("cancel" in t.dataset) { cn.view = "list"; renderConsignment(); }
   else if ("scan" in t.dataset) (palletScanner ? stopPalletScan() : startPalletScan());
   else if ("addline" in t.dataset) {
-    // A new line starts with the carton type and block of the one above.
+    // A new line starts with the Qty, carton type and block of the one above.
     const above = d.lines[d.lines.length - 1] || {};
-    d.lines.push({ packaging_id: above.packaging_id == null ? null : above.packaging_id, cartons: "", block_id: above.block_id || "" });
+    d.lines.push({ packaging_id: above.packaging_id == null ? null : above.packaging_id, cartons: above.cartons == null ? "" : String(above.cartons), block_id: above.block_id || "", copied: true });
     sync();
   }
   else if (t.dataset.drop) {
     const i = Number(t.dataset.drop);
     const l = d.lines[i];
-    // Ask first, unless no Qty was typed (a new line's carton type and block are only copied from the line above).
-    if (l.cartons !== "" && !confirm(`Delete line ${i + 1}?`)) return;
+    // Ask first, unless nothing was typed (a new line's Qty, carton type and block are only copied from the line above).
+    if (l.cartons !== "" && !l.copied && !confirm(`Delete line ${i + 1}?`)) return;
     d.lines.splice(i, 1);
     if (!d.lines.length) d.lines.push({ packaging_id: null, cartons: "", block_id: "" }); // a pallet is deleted with its own button
     sync();
@@ -567,6 +566,7 @@ function onConsignmentInput(ev) {
   if (f === "ref") { cn.draft.ref = v.replace(/\D/g, "").slice(0, 3); ev.target.value = cn.draft.ref; return; }
   if (f === "market") { cn.draft.market_id = v ? Number(v) : null; return; }
   const line = cn.draft.lines[Number(ev.target.closest("[data-line]").dataset.line)];
+  delete line.copied; // changed by hand: deleting it now asks first
   if (f === "pack") line.packaging_id = v ? Number(v) : null;
   else if (f === "lineblock") line.block_id = v;
   // A text box, not type=number: its spinner hid the digits in a box this narrow.
