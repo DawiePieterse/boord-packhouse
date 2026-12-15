@@ -70,8 +70,8 @@ def client():
     from sqlmodel import Session, delete, select
 
     from db import packhouse_engine
-    from models import (AcidBatch, Bath, BathCheck, ChemicalChange, Consignment, DeliveryNote, DeliveryNoteSettings, JuiceBin, Market, Packaging, Pallet,
-                        Receiver, SulfurRun, SulfurSettings, Tent, Transporter)
+    from models import (AcidBatch, Bath, BathCheck, ChemicalChange, Consignment, DeliveryNote, DeliveryNoteSettings, JuiceBin, Market, OfflineEpisode, Packaging, Pallet,
+                        Phone, Receiver, SulfurRun, SulfurSettings, Tent, Transporter)
 
     with TestClient(main.app, base_url="https://testserver") as c:
         with Session(packhouse_engine) as s:
@@ -85,7 +85,7 @@ def client():
                 t.name, t.active, t.sort, t.default_grams, t.default_minutes, t.default_crates = (
                     f"Tent {letter}", True, i, 425.0, 60, 24)
                 s.add(t)
-            for model in (AcidBatch, ChemicalChange, BathCheck, Pallet, Consignment, DeliveryNote, JuiceBin):
+            for model in (AcidBatch, ChemicalChange, BathCheck, Pallet, Consignment, DeliveryNote, JuiceBin, OfflineEpisode, Phone):
                 s.exec(delete(model))
             # Back to the two seeded baths.
             s.exec(delete(Bath).where(Bath.id > 2))
