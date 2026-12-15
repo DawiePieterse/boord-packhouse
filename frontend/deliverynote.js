@@ -552,12 +552,15 @@ async function printPdf(blob) {
     // portrait stays the unnamed page, as naming it too put a blank page first.
     // Heights in mm, a hair under A4: vh is the first page's, wrong for a
     // landscape one, and a picture a fraction too tall spills onto a blank page.
+    // So does the body's own padding: pb-20 (5rem and the safe area, room for
+    // the bottom menu) after a 296mm picture printed a blank page with every
+    // note (v0.90), so print drops it, and min-h-screen with it.
     document.head.appendChild(Object.assign(document.createElement("style"), { textContent: `
       #printPages { display: none; }
       @page { size: A4 portrait; margin: 0; }
       @page wide { size: A4 landscape; margin: 0; }
       @media print {
-        body { margin: 0 !important; }
+        html, body { margin: 0 !important; padding: 0 !important; min-height: 0 !important; }
         body > *:not(#printPages) { display: none !important; }
         #printPages { display: block; }
         #printPages img { display: block; width: 100%; height: 296mm; object-fit: contain; break-after: page; }
