@@ -301,9 +301,27 @@ async function updateWeather() {
   }
 }
 
+// The banner says which of the two it is (v0.91). With no Wi-Fi or mobile
+// data the phone itself knows (navigator.onLine). With a network but no
+// server it is nearly always Tailscale asleep on the phone, killed by
+// battery saving while its VPN key still shows (Monitor had the farm PC up
+// throughout, 15 Dec 2026): send them to the Tailscale app, not round the
+// pack house looking for signal.
+function offlineReason() {
+  const el = document.getElementById("boord-offline-banner");
+  if (!el) return;
+  el.innerHTML = navigator.onLine
+    ? `<i class="fa-solid fa-shield-halved"></i> Can't reach the server - open Tailscale and check it says Connected`
+    : `<i class="fa-solid fa-wifi"></i> No network on this phone - check Wi-Fi`;
+}
+
 Boord.boot(() => {
   $("appVersion").textContent = `v${Boord.VERSION}`;
   Boord.offlineBanner("No connection to the server");
+  offlineReason();
+  Boord.onOfflineChange = offlineReason;
+  window.addEventListener("online", offlineReason);
+  window.addEventListener("offline", offlineReason);
   updateWeather();
   setInterval(updateWeather, WEATHER_INTERVAL_MS);
   renderHome();
