@@ -382,3 +382,35 @@ class JuiceBin(SQLModel, table=True):
     supplier_name: str = ""             # Each supplier's bins and crates are numbered on their own
     device: str = ""
     synced_at: Optional[datetime] = None
+
+
+class Phone(SQLModel, table=True):
+    """A phone or tablet the floor screens run on, by the id it made itself
+    (sync.js `device`, tablet-xxxxxx, kept in its localStorage). name is
+    typed in Settings -> Setup so the offline log says which phone it is;
+    tailnet_ip is where its last report came from, which the report matches
+    to the phone's name in Tailscale."""
+    device: str = Field(primary_key=True)
+    name: str = ""
+    tailnet_ip: str = ""
+    user_agent: str = ""
+    operator_name: str = ""     # who had it signed in last (badge or PIN)
+    last_seen: Optional[datetime] = None
+
+
+class OfflineEpisode(SQLModel, table=True):
+    """A spell when a phone could not reach this server, recorded on the
+    phone (offlinelog.js) and sent once it could again: kind "network" (no
+    Wi-Fi or mobile data on the phone) or "server" (a network, but no server:
+    nearly always Tailscale asleep). how is "back" when the phone saw the
+    server again, "closed" when the app was closed or put away while offline
+    (ended_at is then the last moment it was seen, so the spell may have
+    been longer)."""
+    uuid: str = Field(primary_key=True)
+    device: str = Field(index=True)
+    started_at: datetime = Field(index=True)
+    ended_at: datetime
+    kind: str = "server"
+    how: str = "back"
+    operator_name: str = ""
+    received_at: Optional[datetime] = None

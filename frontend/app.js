@@ -167,6 +167,57 @@ async function loadBackupsList() {
     </tr>`).join("") || `<tr><td class="p-2 text-slate-400" colspan="3">No backups yet</td></tr>`;
 }
 
+// Settings -> Setup: which phones lose the server (offlinelog.js, routers/offline_log.py).
+function fmtSpan(secs) {
+  if (secs < 60) return `${secs} s`;
+  const m = Math.round(secs / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+async function loadOfflineLog() {
+  let rep;
+  try {
+    rep = await Boord.api(`/api/offline-log/report?days=${encodeURIComponent($("offlineDays").value)}`);
+  } catch (e) {
+    if (e.status === 401) { unlocked = false; show(); }
+    else $("offlinePhones").innerHTML = `<div class="text-sm text-slate-400">${esc(Boord.errorDetail(e, "No connection to the server"))}</div>`;
+    return;
+  }
+  const mine = Store.device();
+  $("offlinePhones").innerHTML = rep.phones.map((p) => {
+    const why = [p.server.count ? `Tailscale ${p.server.count}x, ${fmtSpan(p.server.seconds)}` : "",
+                 p.network.count ? `No network ${p.network.count}x, ${fmtSpan(p.network.seconds)}` : ""].filter(Boolean).join(" · ");
+    const who = [p.tailscale_name && `Tailscale: ${p.tailscale_name}`, p.tailnet_ip, p.device + (p.device === mine ? " (this phone)" : ""),
+                 p.operator_name && `last used by ${p.operator_name}`].filter(Boolean).join(" · ");
+    return `<div class="rounded-lg border ${p.count ? "border-amber-300 bg-amber-50" : "border-slate-200"} p-2 space-y-1">
+      <div class="flex items-center gap-2">
+        <input data-phone="${esc(p.device)}" value="${esc(p.name)}" placeholder="${esc(p.tailscale_name || "Name this phone")}"
+               class="flex-1 min-w-0 border border-slate-300 rounded-lg p-2 font-semibold">
+        <div class="text-right text-sm whitespace-nowrap">${p.count ? `<b>${p.count}x</b> · ${fmtSpan(p.seconds)}` : "No drops"}</div>
+      </div>
+      ${p.count ? `<div class="text-sm">${esc(why)} · longest ${fmtSpan(p.longest)} · last ${esc(Boord.fmtDateTime(p.last_spell))}</div>` : ""}
+      <div class="text-xs text-slate-500">${esc(who)}${p.last_seen ? ` · last report ${esc(Boord.fmtDateTime(p.last_seen))}` : ""}</div>
+    </div>`;
+  }).join("") || `<div class="text-sm text-slate-400">No phone has reported yet.</div>`;
+  $("offlineSpells").innerHTML = rep.spells.map((s) => `
+    <tr class="border-b">
+      <td class="p-2">${esc(s.phone)}</td>
+      <td class="p-2 whitespace-nowrap">${esc(Boord.fmtDateTime(s.started_at))}</td>
+      <td class="p-2 whitespace-nowrap">${s.how === "closed" ? "at least " : ""}${fmtSpan(s.seconds)}</td>
+      <td class="p-2">${s.kind === "network" ? "No network" : "Tailscale"}</td>
+    </tr>`).join("") || `<tr><td class="p-2 text-slate-400" colspan="4">None in this time</td></tr>`;
+}
+async function namePhone(ev) {
+  const input = ev.target.closest("[data-phone]");
+  if (!input) return;
+  try {
+    await Boord.api(`/api/offline-log/phones/${encodeURIComponent(input.dataset.phone)}`, { method: "PUT", body: { name: input.value } });
+    loadOfflineLog();
+  } catch (e) {
+    if (e.status === 401) { unlocked = false; show(); return; }
+    Boord.toast(Boord.errorDetail(e, "No connection to the server"));
+  }
+}
+
 async function downloadBackup(ev) {
   const a = ev.target.closest("[data-download]");
   if (!a) return;
@@ -203,7 +254,7 @@ const SETTINGS_PAGES = [
   { id: "acid",      name: "Acid",      icon: "fa-flask",      parked: true, load: loadBathSettings },
   { id: "palletstack", name: "Pallet Stack", icon: "", iconHtml: PALLET_BOXES, load: loadConsignmentSettings },
   { id: "deliverynote", name: "Delivery Note", icon: "fa-file-lines", load: loadDeliverySettings },
-  { id: "setup",     name: "Setup",     icon: "fa-screwdriver-wrench", load: loadBackupsList },
+  { id: "setup",     name: "Setup",     icon: "fa-screwdriver-wrench", load: () => { OfflineLog.send(); loadOfflineLog(); loadBackupsList(); } },
 ];
 
 function renderSettingsNav() {
@@ -318,10 +369,12 @@ function offlineReason() {
 Boord.boot(() => {
   $("appVersion").textContent = `v${Boord.VERSION}`;
   Boord.offlineBanner("No connection to the server");
+  // Each flip, and a flip of reason while offline, goes in the offline log.
+  const offlineChanged = () => { offlineReason(); OfflineLog.change(Boord.isOffline()); };
   offlineReason();
-  Boord.onOfflineChange = offlineReason;
-  window.addEventListener("online", offlineReason);
-  window.addEventListener("offline", offlineReason);
+  Boord.onOfflineChange = offlineChanged;
+  window.addEventListener("online", offlineChanged);
+  window.addEventListener("offline", offlineChanged);
   updateWeather();
   setInterval(updateWeather, WEATHER_INTERVAL_MS);
   renderHome();
@@ -342,6 +395,8 @@ Boord.boot(() => {
   $("pinChangeForm").addEventListener("submit", changePin);
   $("runBackupBtn").addEventListener("click", runBackupNow);
   $("backupsTable").addEventListener("click", downloadBackup);
+  $("offlineDays").addEventListener("change", loadOfflineLog);
+  $("offlinePhones").addEventListener("change", namePhone);
   $("settings").addEventListener("pointerdown", touchSettings);
   $("settings").addEventListener("input", touchSettings);
   window.addEventListener("hashchange", show);
@@ -361,5 +416,6 @@ Boord.boot(() => {
   }, 400));
   show();
   Store.start();
+  OfflineLog.start();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js").catch(() => {});
 });
