@@ -22,6 +22,8 @@ THE SAME FILE IN EVERY APP that has no gate of its own (Owner, Notes,
 Labour, Monitor, Packhouse). Boord and Kudde already judged the network a
 request arrived on, so they carry this rule inside their security.py.
 """
+import re
+
 from fastapi import Request
 from fastapi.responses import PlainTextResponse
 
@@ -37,6 +39,13 @@ NOT_PAIRED_MESSAGE = (
     "or ask the office to add it from Boord Admin > Settings > Devices"
 )
 CLOSED_MESSAGE = "This app is only reachable over Tailscale"
+
+
+# The app's name and icon, open to any device. A browser fetches a manifest
+# without the page's cookies, so behind the gate even a paired phone was
+# refused it, and Android would not install the app. Nothing in them is a
+# secret: they say "Boord Packhouse" and hold a picture.
+_INSTALL_FILES = re.compile(r"/(manifest\.json|icons/icon-\d+\.png)")
 
 
 def came_through_cloudflare(request: Request) -> bool:
@@ -55,6 +64,8 @@ def install(app, roles) -> None:
         if came_through_cloudflare(request):
             if not roles:
                 return PlainTextResponse(CLOSED_MESSAGE, status_code=403)
+            if request.method == "GET" and _INSTALL_FILES.fullmatch(request.url.path):
+                return await call_next(request)
             device = device_auth.verify(request.cookies.get(device_auth.COOKIE_NAME, ""))
             if device is None or device["role"] not in roles:
                 return PlainTextResponse(NOT_PAIRED_MESSAGE, status_code=403)

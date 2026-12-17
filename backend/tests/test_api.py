@@ -5,7 +5,7 @@ def test_home_page_is_served(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "Boord Packhouse" in r.text
-    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers["cache-control"] == "private, no-cache"
 
 
 def test_version_has_the_fields_monitor_reads(client):

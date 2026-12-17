@@ -107,7 +107,9 @@ class NoCacheStaticFiles(StaticFiles):
 
     def file_response(self, *args, **kwargs):
         response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "no-cache"
+        # "private" because Cloudflare rewrites a bare "no-cache" on scripts to
+        # max-age=14400, leaving phones on old code for hours (Boord 3.76).
+        response.headers["Cache-Control"] = "private, no-cache"
         return response
 
 
