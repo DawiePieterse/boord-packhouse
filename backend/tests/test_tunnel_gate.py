@@ -75,6 +75,15 @@ def test_the_internet_gets_nothing_without_a_pairing(farm_secret):
         assert refused(call(VIA_TUNNEL, path)), path
 
 
+def test_the_name_and_icon_are_open_so_android_can_install_the_app(farm_secret):
+    if not main.TUNNEL_ROLES:
+        pytest.skip("this app is closed through the tunnel")
+    for path in ("/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"):
+        assert call(VIA_TUNNEL, path)[0] == 200, path
+    for path in ("/manifest.json/x", "/icons/", "/icons/../index.html", "/api/manifest.json"):
+        assert refused(call(VIA_TUNNEL, path)), path
+
+
 def test_a_stranger_cannot_talk_their_way_in(farm_secret):
     """Everything a visitor can type: a tailnet name, a tailnet address, a
     cookie signed by somebody else, an expired one."""
